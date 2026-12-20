@@ -69,3 +69,9 @@ npm run preview
 - 背景は本作向けに画像生成で制作しました。ネコ・盤・ダイスはコードで生成します。互換表示のタイトルとネコは同じ立体モデルを事前に描画した画像です。
 - [Three.js](https://github.com/mrdoob/three.js) はMIT。英字にLilita One、和文にM PLUS Rounded 1c ExtraBold（@fontsource/m-plus-rounded-1c 5.3.1の日本語フォントを使用文字に絞ったもの）を使用。フォントはSIL Open Font License 1.1です。配信ビルドに各ライセンスを同梱します。
 - ゲームが保存するデータは自己ベストと音の設定のみ。ローカルストレージが使えない場合も同じ画面内で遊べます。
+
+## 制作について / AI-generated project
+
+本プロジェクトは、Garashia の指示に基づき、ChatGPT（OpenAI）が生成・実装しました。
+
+This project was generated and developed by ChatGPT (OpenAI) following Garashia's directions.
