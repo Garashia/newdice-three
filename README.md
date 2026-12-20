@@ -22,7 +22,7 @@
 
 ## 動かし方
 
-WebGL 2 が有効なブラウザで動きます。Node.js 22 以降とnpmを使います。
+標準描画はThree.jsとWebGL 2。WebGLが無効な場合はCanvas 2Dで描画します。Node.js 22 以降とnpmを使います。
 
 ```sh
 npm ci
@@ -49,6 +49,6 @@ npm run preview
 ## 素材とデータ
 
 - [Garashia/NewDice](https://github.com/Garashia/NewDice/tree/a46f2d683dd21bfc3ae88808e3d9ebd409c4c152) のC++コードを調べ、Web向けに新規実装しました。原作リポジトリのモデル・音源・画像は配布物に含まれません。
-- 背景は本作向けに画像生成で制作しました。ネコ・盤・ダイスはコードで生成します。
+- 背景は本作向けに画像生成で制作しました。ネコ・盤・ダイスはコードで生成します。互換表示のタイトルとネコは同じ立体モデルを事前に描画した画像です。
 - [Three.js](https://github.com/mrdoob/three.js) はMIT。英字にLilita One、和文にM PLUS Rounded 1c ExtraBold（@fontsource/m-plus-rounded-1c 5.3.1の日本語フォントを使用文字に絞ったもの）を使用。フォントはSIL Open Font License 1.1です。配信ビルドに各ライセンスを同梱します。
 - ゲームが保存するデータは自己ベストと音の設定のみ。ローカルストレージが使えない場合も同じ画面内で遊べます。

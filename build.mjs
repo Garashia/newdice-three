@@ -4,6 +4,8 @@ import { mkdir, readFile, copyFile, writeFile } from 'node:fs/promises';
 await mkdir('dist', { recursive: true });
 const files = {
   'lagoon.webp': 'assets/lagoon.webp',
+  'raft.webp': 'assets/raft.webp',
+  'kitten.webp': 'assets/kitten.webp',
   'lilita.woff2': 'node_modules/@fontsource/lilita-one/files/lilita-one-latin-400-normal.woff2',
   'maru.woff': 'assets/maru.woff',
   'icon.svg': 'assets/icon.svg',
@@ -34,9 +36,14 @@ if (process.argv.includes('--standalone')) {
   let html = await readFile('dist/index.html', 'utf8');
   const css = await readFile('dist/style.css', 'utf8');
   const script = await readFile('dist/game.js', 'utf8');
-  html = html.replace(/<link rel="stylesheet" href="\.\/style\.css"\s*\/?\>/, () => '<style>' + css + '</style>');
+  html = html.replace(
+    /<link rel="stylesheet" href="\.\/style\.css"\s*\/?\>/,
+    () => '<style>' + css + '</style>'
+  );
   for (const [name, mime] of Object.entries({
     'lagoon.webp': 'image/webp',
+    'raft.webp': 'image/webp',
+    'kitten.webp': 'image/webp',
     'icon.svg': 'image/svg+xml',
     'lilita.woff2': 'font/woff2',
     'maru.woff': 'font/woff',

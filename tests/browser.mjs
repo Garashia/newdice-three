@@ -11,7 +11,9 @@ let browser;
 try {
   browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,
-    args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
+    args: process.env.NO_WEBGL
+      ? ['--disable-webgl']
+      : ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
   });
   const p = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -26,7 +28,7 @@ try {
   // Advance the game clock without waiting 90 seconds or adding hooks in production.
   await p.addInitScript(() => {
     const draw = window.requestAnimationFrame.bind(window);
-    window.painted = () => new Promise(resolve => draw(() => draw(() => resolve())));
+    window.painted = () => new Promise((resolve) => draw(() => draw(() => resolve())));
     const next = [];
     let at = performance.now();
     Object.defineProperty(performance, 'now', { value: () => at, configurable: true });
@@ -40,6 +42,10 @@ try {
     };
   });
   await p.goto('http://127.0.0.1:' + server.address().port + '/newdice-three/');
+  assert.equal(
+    await p.locator('#board').getAttribute('data-renderer'),
+    process.env.NO_WEBGL ? 'canvas2d' : 'webgl2'
+  );
   const advance = async (time) => p.evaluate((time) => window.advance(time), time);
   const read = (sel) => p.locator(sel).textContent();
   const press = (k) => p.keyboard.press(k);
@@ -92,7 +98,9 @@ try {
   assert.equal(await read('#panelTitle'), '練習クリア！');
   console.log('Passed two lesson steps via touch and swipe');
   await shot('completed');
-  await click('start');
+  // The completion dialog should also work with its default keyboard action.
+  assert.equal(await p.evaluate(() => document.activeElement.dataset.action), 'start');
+  await press('Enter');
   await advance(200);
   assert.equal(await read('#time'), '1:30');
   await press('ArrowRight');

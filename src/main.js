@@ -1,3 +1,4 @@
+import { CanvasView } from './canvas.js';
 import { Game, rolled } from './game.js';
 import { View } from './view.js';
 import { Sound } from './audio.js';
@@ -53,14 +54,20 @@ let view;
 
 function init() {
   try {
-    view = new View(canvas);
+    const gl = canvas.getContext('webgl2', {
+      alpha: true,
+      antialias: true,
+      powerPreference: 'low-power',
+    });
+    view = gl ? new View(canvas) : new CanvasView(canvas);
+    canvas.dataset.renderer = gl ? 'webgl2' : 'canvas2d';
   } catch (err) {
     phase = 'error';
     console.error(err);
     $('#init').hidden = true;
     modal(
       '描画を開始できません',
-      '<p>WebGL 2 が必要です。ブラウザのハードウェアアクセラレーションを有効にするか、別のブラウザで開いてください。</p>' +
+      '<p>描画機能が利用できません。ブラウザの設定を確認するか、別のブラウザで開いてください。</p>' +
         btn('reload', '再読み込み', 'again', true)
     );
     return;
