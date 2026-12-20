@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readdir, rename, unlink } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { mkdir, readFile, copyFile, writeFile } from 'node:fs/promises';
 
@@ -62,4 +64,23 @@ if (process.argv.includes('--standalone')) {
     throw new Error('The standalone build has unresolved external assets');
   }
   await writeFile('NewDice.html', html);
+}
+
+// Keep a newly deployed HTML page from loading a cached, older rendering engine.
+let page = await readFile('dist/index.html', 'utf8');
+const keep = new Set();
+for (const [stem, ext] of [['game', 'js'], ['style', 'css']]) {
+  const name = stem + '.' + ext;
+  const bytes = await readFile('dist/' + name);
+  const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
+  const versioned = stem + '-' + hash + '.' + ext;
+  keep.add(versioned);
+  await rename('dist/' + name, 'dist/' + versioned);
+  page = page.replace('./' + name, './' + versioned);
+}
+await writeFile('dist/index.html', page);
+for (const name of await readdir('dist')) {
+  if (/^(game-[0-9a-f]{12}\.js|style-[0-9a-f]{12}\.css)$/.test(name) && !keep.has(name)) {
+    await unlink('dist/' + name);
+  }
 }

@@ -1,5 +1,7 @@
 # NewDice ｜ ニューダイス
 
+[**ブラウザで遊ぶ**](https://garashia.github.io/newdice-three/)
+
 海に浮かぶ盤でネコとダイスを転がす、1人用の3Dアクションパズル。Three.jsとWeb Audioで制作しました。タッチ、マウス、キーボードに対応します。
 
 [設計書 PDF（9ページ）](docs/NewDice-Design.pdf) · [原作のコード調査](docs/01-source.md) · [ゲーム設計書と画面遷移](docs/02-design.md) · [検証と公開の手引き](docs/03-release.md)
