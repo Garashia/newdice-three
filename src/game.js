@@ -1,8 +1,8 @@
 // Pure board rules. Coordinates and directions follow the screen, not the camera.
 export const SIZE = 6;
 const CELLS = SIZE * SIZE;
-const DURATION = 90,
-  SINK = 3,
+export const DURATION = 90;
+const SINK = 3,
   COMBO = 4;
 const EPSILON = 1e-9;
 const cell = (die) => die.z * SIZE + die.x;

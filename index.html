@@ -18,6 +18,11 @@
         <symbol id="play" viewBox="0 0 24 24">
           <path fill="currentColor" d="M5 4.7q0-3.9 3.4-2l12 7.4q3 1.9 0 3.8l-12 7.4Q5 23.2 5 19.3Z" />
         </symbol>
+        <symbol id="film" viewBox="0 0 24 24">
+          <rect x="1" y="3" width="22" height="18" rx="3" fill="currentColor" />
+          <path d="M9 8v8l7-4Z" fill="white" />
+          <path d="M4 6h16M4 18h16" stroke="white" stroke-width="2" stroke-dasharray="2 2.6" />
+        </symbol>
         <symbol id="book" viewBox="0 0 24 24">
           <path
             d="M2 4q5-1.9 10 1.3Q17 2 22 4v16q-5-2-10 1-5-3-10-1Zm10 1.3V21"
@@ -122,7 +127,12 @@
     <main id="app" data-screen="title">
       <div id="glints" aria-hidden="true"></div>
       <div id="stage">
-        <canvas id="board" data-raft="./raft.webp" data-cat="./kitten.webp" aria-label="ダイスの盤面"></canvas>
+        <canvas
+          id="board"
+          data-raft="./raft.webp"
+          data-cat="./kitten.webp"
+          aria-label="ダイスの盤面"
+        ></canvas>
         <div id="markers"></div>
         <div id="pops"></div>
       </div>
@@ -196,6 +206,16 @@
           <button class="round" id="pauseBtn" data-action="pause" aria-label="一時停止">
             <svg><use href="#pause" /></svg>
           </button>
+          <button
+            class="round"
+            id="exitReplay"
+            data-action="leaveReplay"
+            aria-label="リプレイを終了して記録を消す"
+            aria-describedby="exitNote"
+            hidden
+          >
+            <svg><use href="#cross" /></svg>
+          </button>
         </div>
         <div id="bottom">
           <div id="caption" role="status"></div>
@@ -206,6 +226,36 @@
             </button>
           </div>
         </div>
+        <section id="replayView" aria-label="リプレイ" hidden>
+          <div class="replay-info">
+            <span
+              ><svg aria-hidden="true"><use href="#film" /></svg>リプレイ</span
+            >
+            <b><span id="played"></span> / <span id="length"></span></b>
+          </div>
+          <input
+            id="seek"
+            type="range"
+            min="0"
+            step="any"
+            value="0"
+            aria-label="リプレイの再生位置"
+            autocomplete="off"
+          />
+          <div class="transport">
+            <button class="pill" data-action="reverse" aria-pressed="false" title="逆再生（J）">
+              <svg aria-hidden="true"><use href="#play" /></svg>逆再生
+            </button>
+            <button class="pill" data-action="freeze" aria-pressed="false" title="一時停止（Space）">
+              <svg aria-hidden="true"><use href="#pause" /></svg>停止
+            </button>
+            <button class="pill" data-action="forward" aria-pressed="false" title="再生（L）">
+              <svg aria-hidden="true"><use href="#play" /></svg>再生
+            </button>
+            <button class="pill" data-action="speed" title="再生速度を変更"><b id="rate">1×</b></button>
+          </div>
+          <p id="exitNote">× で退出するとリプレイは消えます</p>
+        </section>
       </section>
       <div id="init">読み込み中…</div>
       <dialog id="dialog" aria-labelledby="panelTitle"></dialog>

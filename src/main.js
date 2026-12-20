@@ -1,5 +1,6 @@
 import { CanvasView } from './canvas.js';
-import { Game, rolled } from './game.js';
+import { Game, DURATION, rolled } from './game.js';
+import { Recording, Playback } from './replay.js';
 import { View } from './view.js';
 import { Sound } from './audio.js';
 
@@ -51,6 +52,10 @@ let lesson = 0,
   stamp = 0,
   oldMarkers = '';
 let view;
+let recording = null,
+  playback = null,
+  record = false;
+const seek = $('#seek');
 
 function init() {
   try {
@@ -96,16 +101,26 @@ function init() {
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && phase === 'game') pause();
+    if (document.hidden && playback) transport('freeze');
     last = performance.now();
     pointer = null;
   });
   window.addEventListener('blur', () => {
     pointer = null;
     if (phase === 'game') pause();
+    if (playback) transport('freeze');
+  });
+  window.addEventListener('pagehide', () => {
+    if (playback) leaveReplay();
+    else if (phase === 'results' && recording) {
+      discard();
+      showResults();
+    }
   });
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     if (phase === 'game') pause();
+    if (playback) transport('freeze');
   });
   new ResizeObserver(() => {
     view.resize();
@@ -113,6 +128,8 @@ function init() {
     frameDraw();
   }).observe(canvas);
   document.addEventListener('keydown', keyboard);
+  seek.addEventListener('pointerdown', () => transport('freeze'));
+  seek.addEventListener('input', () => transport('seek', seek.valueAsNumber));
   canvas.addEventListener('pointerdown', down);
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', (e) => {
@@ -182,6 +199,7 @@ function switchScreen(home) {
   last = performance.now();
 }
 function home() {
+  discard();
   phase = 'title';
   game = null;
   switchScreen(true);
@@ -203,11 +221,16 @@ function help() {
 }
 
 function start(training = false) {
+  discard();
   phase = training ? 'tutorial' : 'game';
   game = new Game(undefined, training);
   switchScreen(false);
   for (const d of game.dice) d.born = 1;
   choose(game.dice[0], 1);
+  if (!training) {
+    recording = new Recording();
+    recording.capture(game, cursor, motion, guide);
+  }
   label($('#scoreLabel'), training ? '練習' : 'スコア');
   $('#bar').hidden = training;
   $('#meter').hidden = training;
@@ -243,14 +266,17 @@ function resume() {
   audio.setMode('game');
 }
 function finish() {
-  const record = game.score > best;
+  record = game.score > best;
   if (record) {
     best = game.score;
     save('best', best);
   }
+  audio.play('finish');
+  showResults();
+}
+function showResults() {
   phase = 'results';
   audio.setMode('results');
-  audio.play('finish');
   modal(
     game.over === 'full' ? '盤面がいっぱい！' : 'タイムアップ！',
     '<div class="achieve"><b>' +
@@ -267,8 +293,114 @@ function finish() {
       game.maxCombo +
       '</b></div></div>' +
       btn('start', 'もう一度', 'again', true) +
+      (recording ? btn('replay', 'リプレイ', 'film') : '') +
       btn('home', 'タイトルへ')
   );
+}
+function discard() {
+  recording?.clear();
+  recording = playback = null;
+}
+function replayUI(visible) {
+  app.classList.toggle('replaying', visible);
+  $('#bottom').hidden = $('#pauseBtn').hidden = visible;
+  $('#replayView').hidden = $('#exitReplay').hidden = !visible;
+  $('#pops').replaceChildren();
+  markers.replaceChildren();
+  oldMarkers = '';
+  pointer = null;
+}
+function openReplay() {
+  if (phase !== 'results' || !recording) return;
+  panel.close();
+  panel.replaceChildren();
+  phase = 'replay';
+  playback = new Playback(recording.duration);
+  audio.setMode('silent');
+  replayUI(true);
+  seek.max = String(playback.duration);
+  label($('#length'), clock(playback.duration));
+  last = performance.now();
+  frameDraw();
+  seek.focus({ preventScroll: true });
+}
+function leaveReplay() {
+  if (!playback) return;
+  discard();
+  replayUI(false);
+  seek.value = '0';
+  seek.removeAttribute('max');
+  seek.removeAttribute('aria-valuetext');
+  seek.style.removeProperty('--played');
+  label($('#length'), '');
+  label($('#played'), '');
+  label($('#rate'), '1×');
+  updateHud();
+  frameDraw();
+  showResults();
+}
+function transport(action, value) {
+  if (!playback) return;
+  switch (action) {
+    case 'reverse':
+      playback.play(-1);
+      break;
+    case 'forward':
+      playback.play(1);
+      break;
+    case 'freeze':
+      playback.pause();
+      break;
+    case 'toggle':
+      playback.toggle();
+      break;
+    case 'seek':
+      playback.seek(value);
+      break;
+    case 'speed':
+      playback.speed = playback.speed === 4 ? 0.5 : playback.speed * 2;
+      break;
+  }
+  last = performance.now();
+  frameDraw();
+}
+function clock(seconds) {
+  const tenths = Math.floor(seconds * 10 + 1e-7);
+  return (
+    Math.floor(tenths / 600) +
+    ':' +
+    String(Math.floor(tenths / 10) % 60).padStart(2, '0') +
+    '.' +
+    (tenths % 10)
+  );
+}
+function drawReplay() {
+  const { position, duration, speed, direction } = playback;
+  const state = recording.sample(position);
+  updateScore(state.game);
+  showPredictions(state.game, state.cursor, state.motion, state.guide);
+  view.draw(state.game, state.cursor, state.motion, position, reduced.matches);
+  const pops = $('#pops');
+  while (pops.childElementCount > state.awards.length) pops.lastChild.remove();
+  state.awards.forEach((cue, i) => {
+    const el = pops.children[i] || pops.appendChild(document.createElement('strong'));
+    placeAward(el, cue);
+    el.style.animationDelay = cue.time - position + 's';
+  });
+  seek.value = String(position);
+  seek.style.setProperty('--played', (100 * position) / duration + '%');
+  const elapsed = clock(position);
+  if ($('#played').textContent !== elapsed) {
+    label($('#played'), elapsed);
+    seek.setAttribute('aria-valuetext', elapsed + ' / ' + clock(duration));
+  }
+  label($('#rate'), speed + '×');
+  const controls = ['reverse', 'freeze', 'forward'];
+  controls.forEach((action, i) => {
+    const b = $('[data-action="' + action + '"]');
+    const pressed = String(direction === i - 1);
+    if (b.getAttribute('aria-pressed') !== pressed) b.setAttribute('aria-pressed', pressed);
+  });
 }
 function endLesson() {
   phase = 'learned';
@@ -317,6 +449,18 @@ document.addEventListener('click', (e) => {
       break;
     case 'start':
       start();
+      break;
+    case 'replay':
+      openReplay();
+      break;
+    case 'leaveReplay':
+      leaveReplay();
+      break;
+    case 'reverse':
+    case 'freeze':
+    case 'forward':
+    case 'speed':
+      transport(action);
       break;
     case 'tutorial':
       start(true);
@@ -408,6 +552,7 @@ function step(dir) {
   choose(d);
   audio.play('move');
   motion = { ...result, id: cursor.id, dir, elapsed: 0, duration: reduced.matches ? 0.04 : 0.24 };
+  recording?.capture(game, cursor, motion, guide);
   markers.replaceChildren();
   oldMarkers = '';
 }
@@ -416,6 +561,7 @@ function landed() {
   motion = null;
   if (!move.points) return;
   audio.play(move.wave ? 'wave' : 'clear', game.combo);
+  recording?.award(game, cursor, move);
   celebrate(move);
   if (phase === 'tutorial') {
     lesson++;
@@ -446,6 +592,32 @@ function landed() {
 function keyboard(e) {
   if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
   if (panel.open) return;
+  if (playback) {
+    if (e.code === 'Enter') return;
+    const actions = {
+      Space: 'toggle',
+      KeyJ: 'reverse',
+      KeyL: 'forward',
+      Escape: 'leaveReplay',
+      ArrowLeft: 'seek',
+      ArrowRight: 'seek',
+      Home: 'seek',
+      End: 'seek',
+    };
+    const action = actions[e.code];
+    if (!action) return;
+    e.preventDefault();
+    if (e.repeat && action !== 'seek') return;
+    if (action === 'leaveReplay') return leaveReplay();
+    const positions = {
+      Home: 0,
+      End: playback.duration,
+      ArrowLeft: playback.position - 1,
+      ArrowRight: playback.position + 1,
+    };
+    transport(action, positions[e.code]);
+    return;
+  }
   if (e.target.closest('button') && ['Enter', 'Space'].includes(e.code)) return;
   if (phase === 'title' && ['Enter', 'Space'].includes(e.code)) {
     e.preventDefault();
@@ -523,12 +695,15 @@ function up(e) {
   } else deny('上下左右の空きマスへ転がせます');
 }
 
-function celebrate(move) {
-  const [x, y] = view.project(cursor.x, cursor.z, 1.25);
-  const award = document.createElement('strong');
-  award.textContent = (move.wave ? 'WAVE!  ' : '') + '+' + move.points;
+function placeAward(award, move, cell = move) {
+  const [x, y] = view.project(cell.x, cell.z, 1.25);
+  label(award, (move.wave ? 'WAVE!  ' : '') + '+' + move.points);
   award.style.left = Math.min(view.width - 80, Math.max(x, 80)) + 'px';
   award.style.top = Math.max(68, y) + 'px';
+}
+function celebrate(move) {
+  const award = document.createElement('strong');
+  placeAward(award, move, cursor);
   $('#pops').append(award);
   setTimeout(() => award.remove(), 1100);
   if (reduced.matches) return;
@@ -558,8 +733,12 @@ function celebrate(move) {
   }
 }
 
-function showPredictions() {
-  if (motion) return;
+function showPredictions(game, cursor, motion, guide) {
+  if (motion) {
+    if (oldMarkers) markers.replaceChildren();
+    oldMarkers = '';
+    return;
+  }
   const die = game.dice.find((d) => d.id === cursor.id);
   const hash = [
     cursor.id,
@@ -570,6 +749,7 @@ function showPredictions() {
     view.height,
     die?.x,
     die?.z,
+    ...(die?.faces || []),
   ].join('-');
   if (hash === oldMarkers) return;
   oldMarkers = hash;
@@ -589,7 +769,7 @@ function showPredictions() {
   });
 }
 
-function updateHud() {
+function updateScore(game) {
   const training = game.tutorial,
     secs = Math.ceil(game.remaining);
   const time = training
@@ -598,7 +778,11 @@ function updateHud() {
   label($('#score'), game.score.toLocaleString('ja-JP'));
   label($('#time'), time);
   $('#timeBox').classList.toggle('urgent', secs <= 10);
-  $('#meter i').style.transform = 'scaleX(' + game.remaining / 90 + ')';
+  $('#meter i').style.transform = 'scaleX(' + game.remaining / DURATION + ')';
+}
+function updateHud() {
+  updateScore(game);
+  const training = game.tutorial;
   const total = game.dice.length;
   const count = game.combo > 1 ? 'コンボ <b>×' + game.combo + '</b>' : 'ダイス <b>' + total + ' / 36</b>';
   if ($('#capacity').innerHTML !== count) $('#capacity').innerHTML = count;
@@ -619,16 +803,25 @@ function updateHud() {
   if (tipUntil > age && (!training || lesson !== 2)) message = tip;
   label($('#caption'), message);
   $('#caption').classList.toggle('pop', tipUntil > age || total >= 32);
-  showPredictions();
+  showPredictions(game, cursor, motion, guide);
 }
 
 function frameDraw() {
+  if (playback) return drawReplay();
   if (active()) updateHud();
   view.draw(game, cursor, motion, stamp, reduced.matches);
 }
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.max(0, (now - last) / 1000);
+  if (playback) {
+    last = now;
+    if (!document.hidden && playback.direction) {
+      playback.advance(dt);
+      frameDraw();
+    }
+    return;
+  }
   if (document.hidden || (!active() && phase !== 'title')) {
     last = now;
     return;
@@ -646,6 +839,7 @@ function frame(now) {
       if (motion.elapsed >= motion.duration) landed();
     }
     if (game.over) {
+      recording.capture(game, cursor, motion, guide);
       frameDraw();
       finish();
       return;
@@ -658,6 +852,7 @@ function frame(now) {
       const [dx, dz] = directions[guide];
       if (game.at(cursor.x + dx, cursor.z + dz) || (game.score > 0 && tipUntil < age)) guide = null;
     }
+    recording?.capture(game, cursor, motion, guide);
   }
   frameDraw();
 }

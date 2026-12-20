@@ -334,6 +334,7 @@ export class View {
     for (let i = 0; i < 36; i++) {
       const d = dice[i];
       const { box, pivot, ao } = this.items[i];
+      box.userData.die = d;
       pivot.visible = ao.visible = !!d;
       if (!d) continue;
       const ride = home ? d.id === 1 : d.id === cursor.id;
@@ -361,7 +362,6 @@ export class View {
       pivot.scale.set(1, h, 1);
       pivot.position.set(x, y * h, z);
       ao.position.set(x + 0.03, 0.008, z - 0.036);
-      box.userData.die = d;
       this.hit.push(box);
       if (ride || (!home && d.x === cursor.x && d.z === cursor.z)) {
         catX = x;

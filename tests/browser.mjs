@@ -27,6 +27,12 @@ try {
   });
   // Advance the game clock without waiting 90 seconds or adding hooks in production.
   await p.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    window.storageWrites = [];
+    Storage.prototype.setItem = function (key, value) {
+      window.storageWrites.push(key);
+      return setItem.call(this, key, value);
+    };
     const draw = window.requestAnimationFrame.bind(window);
     window.painted = () => new Promise((resolve) => draw(() => draw(() => resolve())));
     const next = [];
@@ -105,9 +111,11 @@ try {
   assert.equal(await read('#time'), '1:30');
   await press('ArrowRight');
   await advance(300);
+  assert.equal(await read('#score'), '40');
   await press('ArrowUp');
   await advance(300);
-  assert.ok(Number(await read('#score')) >= 120);
+  const finalScore = await read('#score');
+  assert.ok(Number(finalScore) >= 120);
   await click('pause');
   const frozen = await read('#time');
   await advance(15000);
@@ -127,9 +135,134 @@ try {
   const high = await p.evaluate(() => localStorage.getItem('newdice.v1.best'));
   assert.ok(Number(high) >= 120);
   await shot('scoreboard');
+
+  // Replay the two moves recorded at 0.20 s and 0.50 s in both directions.
+  const result = () =>
+    p.locator('#panelTitle, #dialog .achieve, #dialog p, #dialog .stats').allTextContents();
+  const original = await result();
+  const writes = () => p.evaluate(() => window.storageWrites);
+  const saved = await writes();
+  assert.deepEqual(saved, ['newdice.v1.sound', 'newdice.v1.best']);
+  const replay = p.locator('#replayView');
+  const slider = p.locator('#seek');
+  const position = async () => Number(await slider.inputValue());
+  const atTime = async (seconds) => {
+    const actual = await position();
+    assert.ok(Math.abs(actual - seconds) < 0.001, `expected ${seconds}s, got ${actual}s`);
+  };
+  const seek = (seconds) =>
+    slider.evaluate((el, t) => {
+      el.value = String(t);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }, seconds);
+  const checkExit = async () => {
+    assert.equal(await replay.isVisible(), false);
+    assert.equal(await p.locator('#dialog').isVisible(), true);
+    assert.equal(await p.locator('button[data-action=replay]').count(), 0);
+    assert.equal(await position(), 0);
+    assert.equal(await slider.getAttribute('max'), null);
+    assert.equal(await slider.getAttribute('aria-valuetext'), null);
+    assert.equal(await read('#played'), '');
+    assert.equal(await read('#length'), '');
+    assert.deepEqual(await writes(), saved);
+  };
+  await click('replay');
+  assert.ok(await replay.isVisible());
+  const duration = Number(await slider.getAttribute('max'));
+  assert.ok(duration > 0.5 && duration <= 90);
+  assert.equal(await position(), 0);
+  assert.equal(await read('#rate'), '1×');
+  assert.equal(await read('#score'), '0');
+  await advance(350);
+  await atTime(0.35);
+  assert.equal(await read('#score'), '40');
+  await click('freeze');
+  const pausedAt = await position();
+  await advance(3000);
+  assert.equal(await position(), pausedAt);
+  assert.equal(await read('#score'), '40');
+  await shot('replay');
+  await press('Space');
+  await advance(350);
+  await atTime(0.7);
+  assert.equal(await read('#score'), finalScore);
+  await press('Space');
+  const pausedAgain = await position();
+  await advance(3000);
+  assert.equal(await position(), pausedAgain);
+  await click('reverse');
+  await advance(350);
+  assert.equal(await read('#score'), '40');
+  await advance(500);
+  assert.equal(await position(), 0);
+  assert.equal(await read('#score'), '0');
+
+  // A live board would score 40 from either of these inputs.
+  await touch('#markers .suggest');
+  await press('d');
+  await advance(500);
+  assert.equal(await position(), 0);
+  assert.equal(await read('#score'), '0');
+  await click('reverse');
+  await advance(1000);
+  await atTime(duration - 1);
+  assert.equal(await read('#score'), finalScore);
+  await click('forward');
+  await advance(2000);
+  await atTime(duration);
+  await click('forward');
+  await advance(350);
+  assert.equal(await read('#score'), '40');
+  await touch('#seek');
+  const midpoint = await position();
+  assert.ok(Math.abs(midpoint - duration / 2) < 1);
+  await advance(2000);
+  await atTime(midpoint);
+  await seek(0.8);
+  assert.equal(await read('#score'), finalScore);
+  assert.match(await read('#pops'), /WAVE!/);
+  await seek(0.1);
+  assert.equal(await read('#score'), '0');
+  assert.equal(await read('#pops'), '');
+
+  await click('speed');
+  assert.equal(await read('#rate'), '2×');
+  await press('l');
+  await advance(300);
+  await atTime(0.7);
+  assert.equal(await read('#score'), finalScore);
+  await press('j');
+  await advance(200);
+  await atTime(0.3);
+  assert.equal(await read('#score'), '40');
+  await press('End');
+  await atTime(duration);
+  await press('ArrowLeft');
+  await atTime(duration - 1);
+  await press('Home');
+  await press('ArrowRight');
+  await atTime(1);
+  await press('Home');
+  await atTime(0);
+  await click('leaveReplay');
+  await checkExit();
+  assert.deepEqual(await result(), original);
+  assert.equal(await read('#score'), finalScore);
+
   await click('start');
   await advance(70000);
   assert.equal(await read('#panelTitle'), '盤面がいっぱい！');
+  await click('replay');
+  await advance(1000);
+  assert.ok(await replay.isVisible());
+  assert.equal(await read('#rate'), '1×');
+  await atTime(1);
+  assert.equal(await read('#score'), '0');
+  await press('Escape');
+  await checkExit();
+  assert.equal(await read('#panelTitle'), '盤面がいっぱい！');
+  console.log('Passed replay, freeze, reverse, seek, input isolation and disposal on both exits');
   await click('home');
   await p.reload();
   await advance(1400);
@@ -160,6 +293,16 @@ try {
   await advance(1);
   await press('ArrowRight');
   await advance(500);
+  assert.equal(await read('#score'), '40');
+  await advance(92000);
+  await click('replay');
+  await advance(1000);
+  await p.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await advance(2000);
+  await atTime(1);
+  await p.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  assert.equal(await replay.isVisible(), false);
+  assert.equal(await p.locator('button[data-action=replay]').count(), 0);
   assert.equal(await read('#score'), '40');
   assert.deepEqual(errors, []);
   console.log('Passed standalone offline file, no errors');
